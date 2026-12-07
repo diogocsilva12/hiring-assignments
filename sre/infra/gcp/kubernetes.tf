@@ -24,8 +24,13 @@ resource "helm_release" "monitoring" {
 
   values = [yamlencode({
     alertmanager = { enabled = false }
-    grafana      = { sidecar = { dashboards = { searchNamespace = "ALL" } } }
-    prometheus   = { prometheusSpec = { serviceMonitorSelectorNilUsesHelmValues = false } }
+    grafana = {
+      sidecar = { dashboards = { searchNamespace = "ALL" } }
+      # Read-only access without a login page. Grafana is only reachable through
+      # kubectl port-forward, so anyone who can open it already has cluster access.
+      "grafana.ini" = { "auth.anonymous" = { enabled = true, org_role = "Viewer" } }
+    }
+    prometheus = { prometheusSpec = { serviceMonitorSelectorNilUsesHelmValues = false } }
   })]
 }
 
