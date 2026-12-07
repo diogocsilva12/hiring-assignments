@@ -1,0 +1,68 @@
+# Manual load test: GitHub → Actions → load-test → Run workflow.
+# Runs Locust as a Job inside the cluster and saves its results as a downloadable artifact.
+name: load-test
+
+on:
+  workflow_dispatch:
+    inputs:
+      max_users:
+        description: Stop after this many concurrent users
+        default: "500"
+      step_users:
+        description: Users added at each step
+        default: "50"
+      step_seconds:
+        description: Seconds per step
+        default: "30"
+
+# Only one load test at a time.
+concurrency: load-test
+
+env:
+  PROJECT_ID: visma-assignmentservice
+  ZONE: europe-west1-b
+  CLUSTER: document-service
+
+jobs:
+  load-test:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: google-github-actions/auth@v3
+        with:
+          workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
+          service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
+
+      - uses: google-github-actions/get-gke-credentials@v3
+        with:
+          cluster_name: ${{ env.CLUSTER }}
+          location: ${{ env.ZONE }}
+          project_id: ${{ env.PROJECT_ID }}
+
+      - name: Start Locust in the cluster
+        env:
+          MAX_USERS: ${{ inputs.max_users }}
+          STEP_USERS: ${{ inputs.step_users }}
+          STEP_SECONDS: ${{ inputs.step_seconds }}
+        run: |
+          kubectl -n documents delete job locust --ignore-not-found --wait
+          kubectl -n documents create configmap locustfile \
+            --from-file=locustfile.py=sre/loadtest/locustfile.py --dry-run=client -o yaml | kubectl apply -f -
+          envsubst < sre/loadtest/job.yaml | kubectl apply -f -
+
+      - name: Wait for the test to finish
+        run: kubectl -n documents wait --for=condition=complete job/locust --timeout=45m
+
+      - name: Collect results
+        if: always()
+        run: kubectl -n documents logs job/locust > locust-results.txt || true
+
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: locust-results
+          path: locust-results.txt

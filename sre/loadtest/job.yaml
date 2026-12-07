@@ -1,0 +1,41 @@
+# Runs the Locust load test inside the cluster, so neither the internet nor a port-forward
+# tunnel limits the load. The STEP_* and MAX_USERS values are filled in by the load-test
+# workflow (envsubst).
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: locust
+  namespace: documents
+spec:
+  backoffLimit: 0
+  ttlSecondsAfterFinished: 3600
+  template:
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: locust
+          image: locustio/locust:2.47.0
+          env:
+            - { name: STEP_USERS, value: "${STEP_USERS}" }
+            - { name: STEP_SECONDS, value: "${STEP_SECONDS}" }
+            - { name: MAX_USERS, value: "${MAX_USERS}" }
+          # Results are printed to the log, then the job always exits 0: failed requests
+          # (e.g. 503 from load shedding) are results to read, not a broken test.
+          command: ["sh", "-c"]
+          args:
+            - >-
+              locust -f /locust/locustfile.py --headless
+              --host http://document-service.documents.svc.cluster.local
+              --processes -1 --csv /tmp/stats --csv-full-history;
+              echo "=== stats_stats.csv"; cat /tmp/stats_stats.csv;
+              echo "=== stats_failures.csv"; cat /tmp/stats_failures.csv;
+              echo "=== stats_stats_history.csv"; cat /tmp/stats_stats_history.csv;
+              exit 0
+          resources:
+            requests: { cpu: 500m, memory: 256Mi }
+          volumeMounts:
+            - { name: locustfile, mountPath: /locust }
+      volumes:
+        - name: locustfile
+          configMap:
+            name: locustfile
