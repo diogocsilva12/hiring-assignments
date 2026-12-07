@@ -38,8 +38,27 @@ jobs:
       - name: Lint Helm chart
         run: helm lint sre/deploy/helm/document-service
 
+  terraform:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: sre/infra/gcp
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: hashicorp/setup-terraform@v4
+
+      - name: Check formatting
+        run: terraform fmt -check -diff
+
+      # Validates the code only: no GCP login, nothing is created or changed.
+      - name: Validate
+        run: |
+          terraform init -input=false
+          terraform validate
+
   deploy:
-    needs: test
+    needs: [test, terraform]
     if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     permissions:
