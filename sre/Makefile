@@ -53,3 +53,14 @@ load: $(LOCUST) ## Headless stepped load test, writes CSV and HTML report
 .PHONY: load-ui
 load-ui: $(LOCUST) ## Locust web UI on http://localhost:8089
 	$(LOCUST) -f loadtest/locustfile.py --host $(HOST) --processes -1
+
+# -- GKE dashboards (needs: gcloud container clusters get-credentials ...) --
+.PHONY: grafana
+grafana:
+	@echo "Grafana on http://localhost:3000 (no login needed, read-only). Ctrl+C to stop."
+	kubectl -n monitoring port-forward svc/kube-prometheus-stack-grafana 3000:80
+
+.PHONY: prometheus
+prometheus:
+	@echo "Prometheus on http://localhost:9090. Ctrl+C to stop."
+	kubectl -n monitoring port-forward svc/kube-prometheus-stack-prometheus 9090:9090
