@@ -106,6 +106,11 @@ jobs:
           location: ${{ env.ZONE }}
           project_id: ${{ env.PROJECT_ID }}
 
+      - uses: azure/setup-helm@v5
+        if: steps.cluster.outputs.running == 'true'
+        with:
+          version: v4.3.2
+
       - name: Deploy with Helm
         if: steps.cluster.outputs.running == 'true'
         run: |
@@ -115,4 +120,30 @@ jobs:
             --set gateway.image.tag="$GITHUB_SHA" \
             --set dummy.image.repository="$REGISTRY/dummy-pdf-or-png" \
             --set dummy.image.tag="$GITHUB_SHA" \
-            --wait --timeout 5m
+            --rollback-on-failure --wait --timeout 5m
+
+      
+      - name: Smoke test
+        id: smoke
+        if: steps.cluster.outputs.running == 'true'
+        run: |
+          kubectl -n documents port-forward svc/document-service 8080:80 >/dev/null 2>&1 &
+          for _ in $(seq 1 30); do curl -fs localhost:8080/healthz >/dev/null && break; sleep 1; done
+          make -C sre smoke HOST=http://localhost:8080
+
+      
+      - name: Roll back if the smoke test failed
+        if: failure() && steps.smoke.outcome == 'failure'
+        run: |
+          if [ "$(helm history document-service -n documents -o json | jq length)" -gt 1 ]; then
+            helm rollback document-service -n documents --wait --timeout 5m
+            echo "::error::Smoke test failed. Rolled back to the previous release."
+          else
+            echo "::error::Smoke test failed on the first install. There is no previous release to roll back to."
+          fi
+
+      - name: Show cluster state on failure
+        if: failure() && steps.cluster.outputs.running == 'true'
+        run: |
+          kubectl -n documents get pods,events --sort-by=.lastTimestamp || true
+          kubectl -n documents logs -l app.kubernetes.io/component=gateway --tail=50 --prefix || true
