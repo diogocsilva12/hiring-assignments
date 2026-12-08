@@ -84,18 +84,22 @@ jobs:
           docker push "$REGISTRY/dummy-pdf-or-png:$GITHUB_SHA"
 
       # The cluster is destroyed between sessions to save money; skip the deploy then.
-      - name: Check the cluster exists
+      # Deploy only to a RUNNING cluster: a cluster that is being created or deleted
+      # (PROVISIONING, STOPPING) still exists but cannot be reached.
+      - name: Check the cluster is running
         id: cluster
         run: |
-          if gcloud container clusters describe "$CLUSTER" --zone "$ZONE" --project "$PROJECT_ID" >/dev/null 2>&1; then
-            echo "exists=true" >> "$GITHUB_OUTPUT"
+          status=$(gcloud container clusters describe "$CLUSTER" --zone "$ZONE" --project "$PROJECT_ID" \
+            --format='value(status)' 2>/dev/null || echo "NOT_FOUND")
+          if [ "$status" = "RUNNING" ]; then
+            echo "running=true" >> "$GITHUB_OUTPUT"
           else
-            echo "exists=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::Cluster $CLUSTER not found. Images were pushed, deploy skipped. Run terraform apply, then re-run this workflow."
+            echo "running=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Cluster $CLUSTER is $status. Images were pushed, deploy skipped. When the cluster is RUNNING, re-run this workflow."
           fi
 
       - name: Get cluster credentials
-        if: steps.cluster.outputs.exists == 'true'
+        if: steps.cluster.outputs.running == 'true'
         uses: google-github-actions/get-gke-credentials@v3
         with:
           cluster_name: ${{ env.CLUSTER }}
@@ -103,7 +107,7 @@ jobs:
           project_id: ${{ env.PROJECT_ID }}
 
       - name: Deploy with Helm
-        if: steps.cluster.outputs.exists == 'true'
+        if: steps.cluster.outputs.running == 'true'
         run: |
           helm upgrade --install document-service sre/deploy/helm/document-service \
             --namespace documents --create-namespace \
