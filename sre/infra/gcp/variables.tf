@@ -20,3 +20,9 @@ variable "github_repository" {
   type        = string
   default     = "diogocsilva12/hiring-assignments"
 }
+
+variable "loadtest_machine_type" {
+  description = "Machine type of the Locust node. Use e2-standard-2 if the project's CPU quota is too low."
+  type        = string
+  default     = "e2-standard-4"
+}

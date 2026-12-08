@@ -52,3 +52,23 @@ resource "google_container_cluster" "main" {
 
   depends_on = [google_project_service.apis]
 }
+
+# Separate node for the Locust load generator. In this way doesn't compete with the service resources
+
+resource "google_container_node_pool" "loadtest" {
+  name       = "loadtest"
+  cluster    = google_container_cluster.main.id
+  location   = var.zone
+  node_count = 1
+
+  node_config {
+    machine_type = var.loadtest_machine_type
+    disk_size_gb = 30
+
+    taint {
+      key    = "dedicated"
+      value  = "loadtest"
+      effect = "NO_SCHEDULE"
+    }
+  }
+}
