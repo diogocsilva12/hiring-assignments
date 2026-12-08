@@ -18,6 +18,7 @@ spec:
         - { key: dedicated, operator: Equal, value: loadtest, effect: NoSchedule }
       containers:
         - name: locust
+          # Keep the same version as sre/loadtest/requirements.txt (updated by Dependabot).
           image: locustio/locust:2.47.0
           env:
             - { name: STEP_USERS, value: "${STEP_USERS}" }

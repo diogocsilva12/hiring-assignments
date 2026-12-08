@@ -1,1 +1,2 @@
+# Keep the same version as the image tag in job.yaml (the in-cluster load test).
 locust==2.47.0

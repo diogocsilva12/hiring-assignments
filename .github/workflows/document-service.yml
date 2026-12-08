@@ -12,11 +12,11 @@ on:
   workflow_dispatch:
 
 env:
-  PROJECT_ID: visma-assignmentservice
-  REGION: europe-west1
-  ZONE: europe-west1-b
+  PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+  REGION: ${{ vars.GCP_REGION }}
+  ZONE: ${{ vars.GCP_ZONE }}
   CLUSTER: document-service
-  REGISTRY: europe-west1-docker.pkg.dev/visma-assignmentservice/documents
+  REGISTRY: ${{ vars.GCP_REGION }}-docker.pkg.dev/${{ vars.GCP_PROJECT_ID }}/documents
 
 jobs:
   test:
@@ -57,8 +57,33 @@ jobs:
           terraform init -input=false
           terraform validate
 
+
+  integration:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: sre
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Start the dummy and document-service
+        run: |
+          docker compose up -d --build dummy document-service
+          for _ in $(seq 1 30); do curl -fs localhost:8080/healthz >/dev/null && break; sleep 1; done
+
+      - name: Smoke test
+        run: make smoke
+
+      - name: Show logs on failure
+        if: failure()
+        run: docker compose logs dummy document-service
+
+      - name: Stop the stack
+        if: always()
+        run: docker compose down
+
   deploy:
-    needs: [test, terraform]
+    needs: [test, terraform, integration]
     if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     permissions:
