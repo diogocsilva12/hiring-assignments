@@ -114,13 +114,20 @@ jobs:
       - name: Check the cluster is running
         id: cluster
         run: |
-          status=$(gcloud container clusters describe "$CLUSTER" --zone "$ZONE" --project "$PROJECT_ID" \
-            --format='value(status)' 2>/dev/null || echo "NOT_FOUND")
+          cluster_status() {
+            gcloud container clusters describe "$CLUSTER" --zone "$ZONE" --project "$PROJECT_ID" \
+              --format='value(status)' 2>/dev/null || echo "NOT_FOUND"
+          }
+          status=$(cluster_status)
+          # PROVISIONING and RECONCILING are temporary (being created or updated): wait for them.
+          for _ in $(seq 1 40); do
+            case "$status" in PROVISIONING|RECONCILING) sleep 15; status=$(cluster_status) ;; *) break ;; esac
+          done
           if [ "$status" = "RUNNING" ]; then
             echo "running=true" >> "$GITHUB_OUTPUT"
           else
             echo "running=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::Cluster $CLUSTER is $status. Images were pushed, deploy skipped. When the cluster is RUNNING, re-run this workflow."
+            echo "::warning::Cluster $CLUSTER is $status. Images were pushed, but the deploy was skipped. When the cluster is RUNNING, re-run this workflow."
           fi
 
       - name: Get cluster credentials
