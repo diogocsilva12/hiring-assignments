@@ -65,6 +65,18 @@ jobs:
             --from-file=locustfile.py=sre/loadtest/locustfile.py --dry-run=client -o yaml | kubectl apply -f -
           envsubst < sre/loadtest/job.yaml | kubectl apply -f -
 
+      
+      - name: Wait for Locust to start
+        run: |
+          for _ in $(seq 1 30); do
+            kubectl -n documents get pod -l job-name=locust -o name | grep -q . && break; sleep 2
+          done
+          if ! kubectl -n documents wait --for=condition=PodScheduled pod -l job-name=locust --timeout=3m; then
+            echo "::error::Locust could not be scheduled. Does the loadtest node pool exist? Run terraform apply."
+            kubectl -n documents describe pod -l job-name=locust | sed -n '/Events:/,$p'
+            exit 1
+          fi
+
       - name: Wait for the test to finish
         run: kubectl -n documents wait --for=condition=complete job/locust --timeout=45m
 
