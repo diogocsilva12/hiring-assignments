@@ -37,6 +37,17 @@ jobs:
           workload_identity_provider: ${{ vars.GCP_WORKLOAD_IDENTITY_PROVIDER }}
           service_account: ${{ vars.GCP_SERVICE_ACCOUNT }}
 
+      - uses: google-github-actions/setup-gcloud@v3
+
+      - name: Check the cluster is running
+        run: |
+          status=$(gcloud container clusters describe "$CLUSTER" --zone "$ZONE" --project "$PROJECT_ID" \
+            --format='value(status)' 2>/dev/null || echo "NOT_FOUND")
+          if [ "$status" != "RUNNING" ]; then
+            echo "::error::Cluster $CLUSTER is $status. Run terraform apply and deploy the service first."
+            exit 1
+          fi
+
       - uses: google-github-actions/get-gke-credentials@v3
         with:
           cluster_name: ${{ env.CLUSTER }}
