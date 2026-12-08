@@ -3,11 +3,6 @@ LOCUST  := $(VENV)/bin/locust
 HOST    ?= http://localhost:8080
 RESULTS := loadtest/results/$(shell date +%Y%m%d-%H%M%S)
 
-# -- Helper -- 
-.PHONY: help
-help: 
-	@grep -E '^[a-z-]+:.*##' $(MAKEFILE_LIST) | awk -F':.*## ' '{printf "  %-10s %s\n", $$1, $$2}'
-
 # -- Unit tests --
 .PHONY: test
 test: 
@@ -25,7 +20,7 @@ up:
 down:
 	docker compose down
 	
-## -- Smoke Test: Send 50 requests and fail on any non-200 or unexpected type--
+# -- Smoke test: send 50 requests and fail on any non-200 or unexpected type --
 .PHONY: smoke
 smoke: 
 	@echo "Running smoke test..."
@@ -42,16 +37,16 @@ $(LOCUST): loadtest/requirements.txt
 
 # -- Load Test --
 .PHONY: load
-load: $(LOCUST) ## Headless stepped load test, writes CSV and HTML report
+load: $(LOCUST)
 	mkdir -p $(RESULTS)
 	$(LOCUST) -f loadtest/locustfile.py --host $(HOST) --headless --processes -1 \
 	  --csv $(RESULTS)/stats --csv-full-history --html $(RESULTS)/report.html
 	@echo "report: $(RESULTS)/report.html"
-	@echo "stats: $(RESULTS)/stats.csv"
+	@echo "stats: $(RESULTS)/stats_stats.csv"
 	@echo "Load test completed."
 
 .PHONY: load-ui
-load-ui: $(LOCUST) ## Locust web UI on http://localhost:8089
+load-ui: $(LOCUST)
 	$(LOCUST) -f loadtest/locustfile.py --host $(HOST) --processes -1
 
 # -- GKE dashboards (needs: gcloud container clusters get-credentials ...) --

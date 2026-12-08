@@ -18,9 +18,10 @@ on:
 # Only one load test at a time.
 concurrency: load-test
 
+# Project and zone come from GitHub repository variables, shared with document-service.yml.
 env:
-  PROJECT_ID: visma-assignmentservice
-  ZONE: europe-west1-b
+  PROJECT_ID: ${{ vars.GCP_PROJECT_ID }}
+  ZONE: ${{ vars.GCP_ZONE }}
   CLUSTER: document-service
 
 jobs:

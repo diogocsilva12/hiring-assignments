@@ -10,3 +10,9 @@ updates:
     directory: /
     schedule:
       interval: weekly
+
+  # Locust for the load test. When it updates, also update the image tag in sre/loadtest/job.yaml.
+  - package-ecosystem: pip
+    directory: /sre/loadtest
+    schedule:
+      interval: weekly

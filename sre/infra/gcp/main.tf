@@ -47,6 +47,14 @@ resource "google_container_cluster" "main" {
     disk_size_gb = 30
   }
 
+  # Google Managed Prometheus is on by default but unused: metrics go to our own Prometheus.
+  monitoring_config {
+    enable_components = ["SYSTEM_COMPONENTS"]
+    managed_prometheus {
+      enabled = false
+    }
+  }
+
   # Allows `terraform destroy` to delete the cluster.
   deletion_protection = false
 

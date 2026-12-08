@@ -13,10 +13,12 @@ gateway:
     requests: { cpu: 250m, memory: 64Mi }
     limits: { cpu: 500m, memory: 128Mi }
   autoscaling:
-    # Off by default so the first benchmark measures a fixed capacity.
-    enabled: false
+    # Adds pods when average CPU passes 70% of the request (250m). Load test runs 1 and 2
+    # measured fixed capacity with this off; run 3 measures it on.
+    enabled: true
     minReplicas: 2
-    maxReplicas: 6
+    # 4 pods fit on the 2 application nodes together with the dummy and monitoring.
+    maxReplicas: 4
     targetCPUUtilizationPercentage: 70
   service:
     type: ClusterIP
@@ -26,7 +28,9 @@ dummy:
   image:
     repository: dummy-pdf-or-png
     tag: latest
-  replicaCount: 1
+  # 2 replicas: in load test run 2 a single dummy was at its CPU limit and would cap
+  # the service as soon as it scales.
+  replicaCount: 2
   resources:
     requests: { cpu: 250m, memory: 32Mi }
     limits: { cpu: 500m, memory: 64Mi }
