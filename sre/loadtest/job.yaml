@@ -12,6 +12,10 @@ spec:
   template:
     spec:
       restartPolicy: Never
+      nodeSelector:
+        cloud.google.com/gke-nodepool: loadtest
+      tolerations:
+        - { key: dedicated, operator: Equal, value: loadtest, effect: NoSchedule }
       containers:
         - name: locust
           image: locustio/locust:2.47.0
