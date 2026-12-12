@@ -14,6 +14,10 @@ import (
 
 var validIDPattern = regexp.MustCompile(`^[0-9]{1,20}$`)
 
+// statusClientClosedRequest is the nginx convention for a client that disconnected before
+// the response was ready. It keeps cancelled requests out of code="200" in the metrics.
+const statusClientClosedRequest = 499
+
 type server struct {
 	fetcher        *fetcher
 	metrics        *metrics
@@ -78,9 +82,8 @@ func (s *server) serveDocument(w http.ResponseWriter, r *http.Request) {
 		status, message := classifyFetchError(r.Context(), err)
 		s.logger.ErrorContext(ctx, "document request failed",
 			"id", id, "status", status, "duration_ms", time.Since(start).Milliseconds(), "error", err)
-		if status != 0 {
-			writeError(w, status, message)
-		}
+		// For a disconnected client the write is lost, but it records the status in metrics.
+		writeError(w, status, message)
 		return
 	}
 
@@ -109,7 +112,7 @@ func (s *server) serveDocument(w http.ResponseWriter, r *http.Request) {
 func classifyFetchError(clientCtx context.Context, err error) (int, string) {
 	switch {
 	case clientCtx.Err() != nil:
-		return 0, ""
+		return statusClientClosedRequest, "client closed request"
 	case errors.Is(err, context.DeadlineExceeded):
 		return http.StatusGatewayTimeout, "upstream did not respond in time"
 	default:

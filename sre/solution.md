@@ -62,8 +62,10 @@ own dashboard without changing Terraform.
 | `:9090/debug/pprof/` | Go profiler, same internal port. |
 
 **Fail safe:** the type is detected from the bytes, and a PDF whose `startxref` offset does not
-point at its cross-reference table (the dummy's corrupt file) is rejected. Failed attempts are
-retried up to 3 times with backoff; after 5 s the client gets `502` or `504`. Above 200
+point at its cross-reference table (the dummy's corrupt file, served for about 10% of calls)
+is rejected. Each request makes up to 3 upstream attempts (2 retries) with jittered backoff.
+If all 3 fail the client gets `502`, and if the 5 s request timeout expires first it gets
+`504`. Above 200
 concurrent requests it answers `503` instead of queueing. It shuts down gracefully and runs as
 a non-root, read-only container.
 
@@ -141,10 +143,13 @@ terraform destroy                                         # everything Terraform
 | Manual: `load-test` | Runs Locust as a Job on the dedicated node and uploads the results; fails within 3 minutes if the pod cannot start |
 
 GitHub logs in to GCP with **Workload Identity Federation**: no key is stored in GitHub, and only
-workflows from this repository can use the `github-deployer` service account, which can only
-push images and deploy to the cluster. Project, region and zone are repository variables, so
-they are defined once for both workflows. Dependabot opens weekly PRs for Go modules, Action
-versions and Locust.
+workflows from this repository running on `master` can use the `github-deployer` service
+account. It can push images to the `documents` registry only, and has
+`roles/container.developer` on the cluster, which gives it full access to namespaced objects
+(including Secrets) in every namespace, not only `documents`. Project, region and zone are
+repository variables, so they are defined once for both workflows. Dependabot opens weekly PRs
+for Go modules, Action versions and the Locust version in `loadtest/requirements.txt`; the
+Locust image tag in `loadtest/job.yaml` is kept in step by hand.
 
 Terraform runs from a workstation. In a team it would run from CI instead (plan on the pull
 request, apply after approval, as Atlantis does), which needs a remote state bucket and a CI
@@ -188,6 +193,9 @@ Total: 629,068 requests, 83,248 failed (13.2%): 82,700 × `503` (shedding), 524 
   cut allocated bytes per upstream fetch by 39%.
 
 ### GKE, run 1: Locust sharing the application nodes
+
+Runs 1 and 2 measured fixed capacity: autoscaling off, 2 service pods and 1 dummy. Because of
+their results, the chart now defaults to an HPA (2 to 4 service pods) and 2 dummy replicas.
 
 2 service pods and 1 dummy pod, each limited to 0.5 CPU, on 2 × `e2-standard-2`. Raw results:
 [`loadtest/gke-results/run-1-shared-node.txt`](loadtest/gke-results/run-1-shared-node.txt).
@@ -307,6 +315,8 @@ The dedicated `loadtest` node pool next to the application nodes:
 - Terraform state in a GCS bucket with locking, and `terraform plan` on pull requests in CI. Just like an Atlantis setup, but simpler.
 - Alerting rules (error rate, latency SLO burn rate) and Alertmanager routing.
 - A retry budget, so retries cannot amplify load when the dummy is overloaded.
+- Least privilege for the deployer: a Kubernetes Role and RoleBinding limited to the
+  `documents` namespace, with only `roles/container.clusterViewer` in IAM to fetch credentials.
 - Tuning `MAX_IN_FLIGHT`, CPU limits and the HPA from measured GKE capacity, and scaling the
   dummy with the service.
 - A staging environment and image vulnerability scanning in CI.

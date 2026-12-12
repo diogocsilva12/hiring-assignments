@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"io"
 	"log/slog"
 	"net/http"
@@ -227,6 +228,52 @@ func TestDocumentShedsLoadAtCapacity(t *testing.T) {
 	if status := <-firstStatus; status != http.StatusOK {
 		t.Errorf("first request status = %d, want 200", status)
 	}
+}
+
+func TestDocumentCountsClientCancelAs499(t *testing.T) {
+	upstreamEntered := make(chan struct{}, 3)
+	blockingUpstream := func(w http.ResponseWriter, r *http.Request) {
+		upstreamEntered <- struct{}{}
+		<-r.Context().Done()
+	}
+	service, serviceServer := newTestService(t, testOptions{}, blockingUpstream)
+
+	ctx, cancel := context.WithCancel(context.Background())
+	request, err := http.NewRequestWithContext(ctx, http.MethodGet, serviceServer.URL+"/1", nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	clientDone := make(chan struct{})
+	go func() {
+		defer close(clientDone)
+		if response, err := http.DefaultClient.Do(request); err == nil {
+			response.Body.Close()
+		}
+	}()
+	<-upstreamEntered
+	cancel()
+	<-clientDone
+
+	// The handler finishes shortly after the client gives up, so poll for the metric.
+	const wantLine = `document_service_http_requests_total{code="499",route="GET /{id}"} 1`
+	metricsOutput := scrapeMetrics(service)
+	for deadline := time.Now().Add(2 * time.Second); !strings.Contains(metricsOutput, wantLine) && time.Now().Before(deadline); {
+		time.Sleep(10 * time.Millisecond)
+		metricsOutput = scrapeMetrics(service)
+	}
+	if !strings.Contains(metricsOutput, wantLine) {
+		t.Errorf("metrics output missing %q", wantLine)
+	}
+	if strings.Contains(metricsOutput, `code="200",route="GET /{id}"`) {
+		t.Error("cancelled request was counted as 200")
+	}
+}
+
+func scrapeMetrics(service *server) string {
+	recorder := httptest.NewRecorder()
+	promhttp.HandlerFor(service.metrics.registry, promhttp.HandlerOpts{}).
+		ServeHTTP(recorder, httptest.NewRequest(http.MethodGet, "/metrics", nil))
+	return recorder.Body.String()
 }
 
 func TestProbes(t *testing.T) {

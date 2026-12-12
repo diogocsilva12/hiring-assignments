@@ -87,7 +87,8 @@ gh variable set GCP_ZONE --body europe-west1-b
 ```
 
 GitHub logs in with Workload Identity Federation: no key is stored anywhere, and only
-workflows from this repository are accepted.
+workflows from this repository running on `master` are accepted. A workflow started from
+another branch fails at the GCP login step.
 
 ### The `document-service` workflow (CI/CD)
 
