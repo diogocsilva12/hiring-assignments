@@ -1,5 +1,8 @@
 # Recruitment assignment for Site Reliability Engineers
 
+> **Solution:** [solution.md](solution.md) (design, decisions, load test results) ·
+> [run.md](run.md) (run locally and on GCP)
+
 This task is intended for candidates applying for an SRE position at the Visma 
 e-conomic Site Reliability Engineering team. This assignment is built around some of the 
 technologies used in our production environment.
