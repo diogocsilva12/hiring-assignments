@@ -86,6 +86,11 @@ jobs:
     needs: [test, terraform, integration]
     if: github.ref == 'refs/heads/master' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
+    # One deploy at a time: parallel `helm upgrade`s hit Helm's release lock, or an older
+    # commit finishes last. A running deploy is never cancelled mid-upgrade.
+    concurrency:
+      group: deploy-master
+      cancel-in-progress: false
     permissions:
       contents: read
       id-token: write # lets the job request a GitHub identity token for the GCP login

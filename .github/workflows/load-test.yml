@@ -78,8 +78,24 @@ jobs:
             exit 1
           fi
 
+      # `kubectl wait --for=condition=complete` would block for the full timeout if the Job
+      # fails (OOM kill, eviction), so poll for either Complete or Failed.
       - name: Wait for the test to finish
-        run: kubectl -n documents wait --for=condition=complete job/locust --timeout=45m
+        run: |
+          for _ in $(seq 1 270); do   # 45 minutes at 10 s
+            conditions=$(kubectl -n documents get job locust \
+              -o jsonpath='{.status.conditions[?(@.status=="True")].type}')
+            case " $conditions " in
+              *" Complete "*) exit 0 ;;
+              *" Failed "*)
+                echo "::error::The Locust Job failed. See the pod events below."
+                kubectl -n documents describe pod -l job-name=locust | sed -n '/Events:/,$p'
+                exit 1 ;;
+            esac
+            sleep 10
+          done
+          echo "::error::The Locust Job did not finish within 45 minutes."
+          exit 1
 
       - name: Collect results
         if: always()
