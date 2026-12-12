@@ -14,7 +14,7 @@ gateway:
     limits: { cpu: 500m, memory: 128Mi }
   autoscaling:
     # Adds pods when average CPU passes 70% of the request (250m). Load test runs 1 and 2
-    # measured fixed capacity with this off; run 3 measures it on.
+    # measured fixed capacity with this off.
     enabled: true
     minReplicas: 2
     # 4 pods fit on the 2 application nodes together with the dummy and monitoring.
